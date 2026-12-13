@@ -177,10 +177,15 @@ def bookmarks(ctx):
     """Choose and run an Everything bookmark."""
     try:
         filters = _filters(ctx)
-        items = logic.load_bookmarks(filters=filters)
+        csv_path = logic.bookmarks_csv_path(_settings().BOOKMARKS_CSV)
+        items = logic.load_bookmarks(filters=filters, bookmarks_csv=str(csv_path) if csv_path else None)
     except (OSError, ValueError, RuntimeError, store.StoreError) as exc:
         _report_error(ctx, exc)
         return
+    if csv_path:
+        ctx.message(f"Everything bookmarks CSV: {csv_path}")
+    else:
+        ctx.message("Everything bookmarks CSV not found in configured search locations")
     if not items:
         ctx.message("No Everything bookmarks are available")
         return
