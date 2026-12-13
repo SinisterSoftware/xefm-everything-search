@@ -110,6 +110,15 @@ Everything の `Filters.csv` が見つかる場合は読み込みます。検索
 
 同じディレクトリ候補から `Bookmarks.csv` も読み取ります。こちらも CSV は読み取り専用で、拡張から変更・削除しません。`everything.bookmarks` では拡張ブックマークと Everything の CSV ブックマークの両方を選べます。`everything.delete-bookmark` が削除するのは拡張 JSON の項目だけです。
 
+`everything.bookmarks` を開くたびに CSV を再読込し、使用したファイルのパス（見つからない場合はその旨）を XeFM のログに表示します。既定の候補以外にある場合や優先される別ファイルを指定したい場合は、`~/.xefm/config.py` の `Config` クラスの外に以下を追加し、実際のパスに置き換えてください。
+
+```python
+class EverythingSearchConfig:
+    BOOKMARKS_CSV = r"D:\path\to\Bookmarks.csv"
+```
+
+既に `EverythingSearchConfig` がある場合はそのクラスに設定を追加します。指定したパスが無効な場合はエラーを表示します。この設定は `Filters.csv` の読み込み先には影響しません。ログには CSV のパスが含まれるため、共有時は注意してください。
+
 `Bookmarks.csv` は UTF-8 BOM 付きまたは BOM なしのヘッダー付き CSV として読み込みます。`Type` が空欄または `0` で、`Name` が空でない行を対象にします。`Filter` が指定され、名前が一致するフィルターがある場合、その検索式をブックマークの `Search` に加えます。`Case`, `Whole Word`, `Path`, `Diacritic`, `Prefix`, `Suffix`, `Ignore Punctuation`, `Ignore Whitespace`, `Regex` のフラグを SDK の検索オプションとして適用します。`Sort` と `Descending` は SDK が扱える並べ替え項目に変換します。未対応の並べ替え項目はログに警告し、並べ替えを省略します。`Folder` は選択画面に出す表示名への付加に使います。
 
 最後に成功した検索は XeFM の拡張状態に保存され、XeFM 再起動後も `Save Bookmark` から保存できます。別の検索履歴ファイルは作成しません。

@@ -61,6 +61,17 @@ def first_csv(filename, environ=None):
     return None
 
 
+def bookmarks_csv_path(configured=None, environ=None):
+    if configured is None:
+        return first_csv("Bookmarks.csv", environ)
+    if not isinstance(configured, str) or not configured.strip():
+        raise store.StoreError("BOOKMARKS_CSV must be a non-empty path string or None")
+    path = Path(os.path.expandvars(configured.strip())).expanduser()
+    if not path.is_file():
+        raise store.StoreError(f"BOOKMARKS_CSV is not a file: {path}")
+    return path
+
+
 def _read_csv(path, required_headers=()):
     try:
         with Path(path).open("r", encoding="utf-8-sig", newline="") as stream:
@@ -132,8 +143,8 @@ def _sort_spec(sort_value, descending):
     return [(name, not _truth(descending))]
 
 
-def load_everything_bookmarks(filters, environ=None):
-    csv_path = first_csv("Bookmarks.csv", environ)
+def load_everything_bookmarks(filters, environ=None, bookmarks_csv=None):
+    csv_path = bookmarks_csv_path(bookmarks_csv, environ)
     if not csv_path:
         return []
     filters_by_name = {item["name"].casefold(): item for item in filters}
@@ -229,10 +240,12 @@ def filter_path(home=None):
     return store.state_directory(home) / FILTERS_FILENAME
 
 
-def load_bookmarks(home=None, filters=None, environ=None):
+def load_bookmarks(home=None, filters=None, environ=None, bookmarks_csv=None):
     path = bookmark_path(home)
     local = [dict(item, source="extension", label=item["name"], options={}) for item in store.read_bookmarks(path)]
-    imported = load_everything_bookmarks(filters or load_filters(filter_json=filter_path(home), environ=environ), environ)
+    imported = load_everything_bookmarks(
+        filters or load_filters(filter_json=filter_path(home), environ=environ), environ, bookmarks_csv
+    )
     return local + imported
 
 

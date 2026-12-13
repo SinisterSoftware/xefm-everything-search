@@ -123,6 +123,26 @@ def test_everything_bookmarks_csv_imports_filter_flags_and_sort(tmp_path):
     assert bookmarks[0]["options"]["sort"] == [("date-modified", False)]
 
 
+def test_configured_bookmarks_csv_overrides_default_and_is_reread(tmp_path):
+    default_dir = tmp_path / "roaming" / "Everything"
+    default_dir.mkdir(parents=True)
+    (default_dir / "Bookmarks.csv").write_text("Name,Search\nOld,old\n", encoding="utf-8")
+    selected = tmp_path / "selected.csv"
+    selected.write_text("Name,Search\nFirst,first\n", encoding="utf-8")
+    environ = {"APPDATA": str(tmp_path / "roaming")}
+
+    assert [b["name"] for b in logic.load_everything_bookmarks([], environ, str(selected))] == ["First"]
+    selected.write_text("Name,Search\nFirst,first\nNew,new\n", encoding="utf-8")
+    assert [b["name"] for b in logic.load_everything_bookmarks([], environ, str(selected))] == ["First", "New"]
+    assert [b["name"] for b in logic.load_everything_bookmarks([], environ)] == ["Old"]
+
+
+@pytest.mark.parametrize("configured", ["", "  ", 42, "does-not-exist.csv"])
+def test_invalid_configured_bookmark_csv_reports_error(configured):
+    with pytest.raises(store.StoreError, match="BOOKMARKS_CSV"):
+        logic.bookmarks_csv_path(configured, {})
+
+
 def test_json_bookmark_updates_preserve_unknown_keys_and_atomic_shape(tmp_path):
     path = tmp_path / "everything_bookmarks.json"
     path.write_text(json.dumps([{
@@ -448,7 +468,7 @@ def test_result_location_rejects_missing_or_parent_entry(entry):
 
 
 def _wire_actions(monkeypatch, context):
-    settings = SimpleNamespace(FILTERS={}, MIGEMO_EXPAND=None)
+    settings = SimpleNamespace(FILTERS={}, BOOKMARKS_CSV=None, MIGEMO_EXPAND=None)
     monkeypatch.setattr(actions, "_settings", lambda: settings)
     monkeypatch.setattr(actions, "_state", lambda: context.state)
     monkeypatch.setattr(logic, "load_filters", lambda *args, **kwargs: [
@@ -600,6 +620,34 @@ def test_bookmarks_action_includes_local_and_everything_sources(monkeypatch):
     assert calls[0]["expand_migemo_enabled"] is False
 
 
+def test_bookmarks_action_uses_and_reports_configured_csv(monkeypatch, tmp_path):
+    context = FakeContext()
+    _wire_actions(monkeypatch, context)
+    csv_path = tmp_path / "Bookmarks.csv"
+    csv_path.write_text("Name,Search\nNew,new\n", encoding="utf-8")
+    monkeypatch.setattr(actions, "_settings", lambda: SimpleNamespace(FILTERS={}, BOOKMARKS_CSV=str(csv_path)))
+    monkeypatch.setattr(logic, "bookmark_path", lambda home=None: tmp_path / "missing.json")
+    actions.bookmarks(context)
+    assert context.choices[0][1] == ["New"]
+    assert context.messages == [f"Everything bookmarks CSV: {csv_path}"]
+    csv_path.write_text("Name,Search\nNew,new\nAnother,another\n", encoding="utf-8")
+    actions.bookmarks(context)
+    assert context.choices[1][1] == ["New", "Another"]
+
+
+def test_bookmarks_action_reports_invalid_csv(monkeypatch, tmp_path):
+    context = FakeContext()
+    _wire_actions(monkeypatch, context)
+    monkeypatch.setattr(
+        actions, "_settings",
+        lambda: SimpleNamespace(FILTERS={}, BOOKMARKS_CSV=str(tmp_path / "missing.csv")),
+    )
+    actions.bookmarks(context)
+    assert len(context.messages) == 1
+    assert "BOOKMARKS_CSV is not a file" in context.messages[0]
+    assert not context.choices
+
+
 @pytest.mark.parametrize("action", [
     actions.pick_filter, actions.pick_filter_folder, actions.bookmarks, actions.delete_bookmark,
 ])
@@ -613,7 +661,8 @@ def test_choice_cancellation_does_not_run_action(monkeypatch, action):
     action(context)
     context.choices[0][2](None)
     assert not context.tasks
-    assert not context.messages
+    if action is not actions.bookmarks:
+        assert not context.messages
 
 
 def test_save_and_delete_bookmark_actions_only_edit_extension_json(monkeypatch, tmp_path):

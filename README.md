@@ -77,6 +77,21 @@ remains read-only. Eligible bookmarks (missing or zero `Type`) are imported
 alongside extension bookmarks. Search flags, filters, sorting, and optional
 folder labels are applied where supported.
 
+Bookmarks are read again each time `everything.bookmarks` opens. The XeFM log
+shows the selected CSV path, or reports that no CSV was found. To use a CSV
+outside the default directories, or to override their precedence, add this
+class outside `Config` in `~/.xefm/config.py` (use the actual CSV path):
+
+```python
+class EverythingSearchConfig:
+    BOOKMARKS_CSV = r"D:\path\to\Bookmarks.csv"
+```
+
+If `EverythingSearchConfig` already exists, add the setting to that class
+instead. An invalid configured path is reported as an error. This setting
+does not change where `Filters.csv` is loaded from. The log contains the CSV
+path, so take care when sharing it.
+
 The most recent extension search is stored in XeFM extension state so it can
 be saved as a bookmark later. Search input is not written to a separate
 history file.
